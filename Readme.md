@@ -8,6 +8,8 @@ CardGuard is a portfolio simulator for corporate card authorization and spend co
 docker compose up --build --wait
 ```
 
+Check that the app is ready with `curl --fail http://localhost:8080/actuator/health`.
+
 Open http://localhost:8080. Submit an authorization for the seeded card, replay its request ID, then clear or reverse its hold. Clear an approved authorization before refunding it. The workbench accepts synthetic card and merchant identifiers.
 
 With Java 21 and Maven, run `mvn verify` and then `mvn spring-boot:run`. The default store is in memory and resets on restart.
