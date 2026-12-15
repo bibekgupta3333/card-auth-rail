@@ -52,3 +52,14 @@ On the same host, each run used a fresh distributed stack, 20 reservation races,
 All three runs passed 80 race checks each and recorded zero HTTP failures and unexpected decisions. Redis command statistics confirmed two HMGET calls for a new uncontended authorization. The atomic commit still compares the full account snapshot.
 
 Both follow-ups missed the p99 and zero-drop thresholds. The fixed virtual-user pool filled, and the measurements include startup effects and growing account history. These short runs cannot isolate the remaining bottleneck. Repeat with a larger pool and monitor client CPU and snapshot sizes before increasing the offered rate.
+
+## Default profile at 5,000 requests per second
+
+On the same Apple M4 Pro and Docker Desktop configuration, each run used a fresh Java 21 app container, a separate 15-second warm-up at 500 requests per second, and 20 reservation races. The measured workload used 1,000 synthetic accounts, 650 preallocated virtual users, and an offered rate of 5,000 requests per second.
+
+| App revision | Measurement | Completed authorizations | p50 ms | p95 ms | p99 ms | Dropped |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `23ff2c4` | 30 s | 150,001 | 1 | 3 | 13 | 0 |
+| `a2c4d9f` | 60 s | 300,001 | 1 | 4 | 16 | 0 |
+
+Both runs passed all 80 reservation race checks, with zero HTTP failures and zero unexpected authorization decisions. The 60-second run recorded a native k6 HTTP p99 of 15.46 ms. k6 schedules arrivals at the configured rate and waits for in-flight work to finish. Its iteration-rate summary includes that drain period and reported 4,901.4 completed iterations per second on the 60-second run. The completion count and zero dropped iterations confirm that all scheduled arrivals were served.
