@@ -11,3 +11,4 @@
 - The default Compose app runs in memory. The distributed overlay enables Redis, Kafka, and PostgreSQL and requires an intact store identity for restart.
 - Core scenarios passed a Java 21-targeted offline check with cached supporting libraries. Chromium workbench checks used fixtures. Dependency resolution, container runtime, and measured load verification remain open.
 - Phase branches are stacked. Review and merge in phase order once each runtime gate passes. The Git bundle carries the authored branch history because workspace Git metadata could not be written.
+- GitHub Actions runs live verification on `dev`. Run **Authorization benchmark** manually for a named store profile, and keep benchmark results tied to the commit and runner recorded in the artifact.

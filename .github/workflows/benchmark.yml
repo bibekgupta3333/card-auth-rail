@@ -1,0 +1,83 @@
+name: Authorization benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      store:
+        description: Account store profile
+        type: choice
+        options: [memory, redis]
+        default: memory
+        required: true
+      rps:
+        description: Offered authorizations per second (1–10000)
+        type: number
+        default: 100
+        required: true
+      accounts:
+        description: Synthetic accounts (1–1000)
+        type: number
+        default: 16
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      STORE: ${{ inputs.store }}
+      RPS: ${{ inputs.rps }}
+      ACCOUNTS: ${{ inputs.accounts }}
+      DURATION: 30s
+    steps:
+      - uses: actions/checkout@v4
+      - uses: grafana/setup-k6-action@v1
+        with:
+          k6-version: '1.0.0'
+      - name: Validate inputs and record the test environment
+        shell: bash
+        run: |
+          if [[ ! "$RPS" =~ ^[1-9][0-9]{0,4}$ || "$RPS" -gt 10000 ||
+                ! "$ACCOUNTS" =~ ^[1-9][0-9]{0,3}$ || "$ACCOUNTS" -gt 1000 ]]; then
+            echo "Choose an integer RPS from 1 to 10000 and account count from 1 to 1000." >&2
+            exit 1
+          fi
+
+          case "$STORE" in
+            memory) compose_files=compose.yaml ;;
+            redis) compose_files=compose.yaml:compose.integration.yaml ;;
+            *) exit 1 ;;
+          esac
+          echo "COMPOSE_FILE=$compose_files" >> "$GITHUB_ENV"
+          mkdir -p benchmark-results
+          {
+            printf 'commit=%s\nstore=%s\nrps=%s\naccounts=%s\nduration=%s\n' \
+              "$GITHUB_SHA" "$STORE" "$RPS" "$ACCOUNTS" "$DURATION"
+            uname -sm
+            lscpu
+            free -m
+            docker version --format '{{.Server.Version}}'
+            k6 version
+            COMPOSE_FILE="$compose_files" docker compose config --images
+          } > benchmark-results/environment.txt
+      - name: Start a fresh Compose stack
+        run: docker compose up --build --wait --wait-timeout 120
+      - name: Verify concurrent reservations
+        run: k6 run --summary-export benchmark-results/concurrency.json load-tests/concurrency.js
+      - name: Run the authorization workload
+        run: k6 run --summary-export benchmark-results/authorization.json load-tests/authorization.js
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cardguard-benchmark
+          path: benchmark-results/
+          if-no-files-found: ignore
+      - name: Stop Compose
+        if: always()
+        run: docker compose down --volumes

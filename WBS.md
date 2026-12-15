@@ -13,6 +13,7 @@ Verification gate: live Spring Boot and Docker smoke tests pending.
 
 - [x] Redis atomic commit and stream, Kafka relay, and PostgreSQL event deduplication
 - [x] Versioned protobuf contract and gRPC adapter
+- [x] Run build and distributed verification on pushes to `dev`
 - [ ] Run the distributed replay and failure-injection workflow
 
 ## Phase 3 · Portfolio operations
@@ -20,4 +21,5 @@ Verification gate: live Spring Boot and Docker smoke tests pending.
 - [x] Compose monitoring profile, Grafana, and Prometheus
 - [x] Kubernetes, Terraform, CI, and k6 workload examples
 - [x] Record phase reviews and benchmark protocol
+- [x] Add a manual k6 workflow that saves run evidence
 - [ ] Run k6 and record benchmark results
