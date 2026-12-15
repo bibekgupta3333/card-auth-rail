@@ -5,17 +5,23 @@ Run against an explicitly named store profile with no other workload. Record CPU
 ```sh
 k6 run load-tests/concurrency.js
 RPS=100 DURATION=30s ACCOUNTS=16 k6 run load-tests/authorization.js
+RPS=5000 DURATION=60s WARMUP=10s ACCOUNTS=1000 VUS=750 \
+  k6 run --summary-export authorization.json load-tests/authorization.js
 ```
 
-Increase the offered rate to 500, 1,000, and 5,000 after the previous run passes. Set `ACCOUNTS` high enough that intentional velocity limits do not dominate. Capture throughput, dropped iterations, p50/p95/p99, HTTP and business outcomes, and CPU and memory. Report steady-state data and repeat each run. Record whether the session used local memory or Redis with audit delivery enabled.
+Increase the offered rate to 500, 1,000, and 5,000 after the previous run passes. Reuse the same `ACCOUNTS` (up to 5,000), fixture policy, `DURATION`, `WARMUP`, `WARMUP_RPS` and `VUS` when comparing changes. Account count controls how quickly each account's history grows. Very concentrated traffic can hit the simulator's per-card velocity cap of 100,000 requests per minute. The runner provisions fixtures in bounded batches, warms the application at up to 250 requests/s by default, then drains warm-up requests before starting measurement on those same accounts. Set `WARMUP=0s` for cold-start experiments.
+
+Use the measured `iterations{scenario:authorization}` count and `dropped_iterations{scenario:authorization}` for rate accounting. Divide completions by the configured measured seconds. Completions include in-flight requests that finish during the drain period. k6's displayed iteration rate includes time outside the measured window. Report the client p50/p95/p99, the more precise tagged HTTP timings, HTTP and business outcomes, and CPU and memory. The client timer measures elapsed whole milliseconds including connection acquisition. The tagged HTTP timer starts after obtaining a connection.
+
+Set `VUS` to hold the pool fixed between runs. The default preallocates enough VUs for 150 ms of concurrent work at the offered rate, or three times the configured p99 limit when greater. Drops can reflect generator limits or slower responses holding VUs. Check generator CPU, compare an adequately provisioned VU pool, and retain failed thresholds in reports. Use fresh stacks, repeat each run, and record whether Redis audit delivery was enabled. [Grafana k6 arrival-rate VU allocation](https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/arrival-rate-vu-allocation/)
 
 ## GitHub Actions
 
-Run **Authorization benchmark** manually on the default branch. Choose `memory` or `redis`, set the offered rate and account count, and keep the same inputs when comparing runs. Each run starts a fresh Compose stack and checks the concurrent-reservation invariant before the 30-second latency workload.
+Run **Authorization benchmark** manually on the default branch. Choose `memory` or `redis` and configure rate, account count, durations, and preallocated VUs. Each run starts a fresh Compose stack and checks the concurrent-reservation invariant before the latency workload.
 
-Download the run's `cardguard-benchmark` artifact for the k6 summaries and runner details. GitHub-hosted runners share infrastructure. Use dedicated hardware for the final 5,000 requests-per-second measurement, and include the runner or host details alongside any published results.
+Download the run's `cardguard-benchmark` artifact for the k6 summaries, workload configuration, measured-window counts, generator resource use, and runner details. GitHub-hosted runners share infrastructure. Use dedicated hardware for the final 5,000 requests-per-second measurement, and include the runner or host details alongside any published results.
 
-The performance gate is p99 under 50 ms at a tested rate of 5,000 authorizations per second, alongside zero duplicate reservations and zero overspend in the race test.
+The performance gate requires at least the planned number of completions, zero dropped iterations, p99 under 50 ms at 5,000 offered authorizations per second, and zero duplicate reservations and overspend in the race test.
 
 
 ## Local screening results
