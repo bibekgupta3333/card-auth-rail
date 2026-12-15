@@ -5,6 +5,7 @@ import com.cardguard.account.AccountStore;
 import com.cardguard.common.DomainException;
 import com.cardguard.infrastructure.audit.AuditCodec;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -59,6 +60,12 @@ public class RedisAccountStore implements AccountStore {
     }
 
     @Override
+    public <T> T transactAuthorizationForCard(String authorizationId, String cardId, Function<Account, T> action) {
+        return guard(() -> update(resolveOwner("card:" + cardId, "Card"),
+                "authorization:" + authorizationId, "Authorization", action));
+    }
+
+    @Override
     public <T> T transactCard(String cardId, String expectedAccountId, Function<Account, T> action) {
         return transactIndexed("card:" + cardId, expectedAccountId, "Card", action);
     }
@@ -67,24 +74,33 @@ public class RedisAccountStore implements AccountStore {
             Function<Account, T> action) {
         return guard(() -> {
             if (expectedAccountId == null) {
-                String owner = read(index);
-                if (owner.isEmpty()) {
-                    throw DomainException.missing(resource);
-                }
-                return update(owner, "", "", action);
+                return update(resolveOwner(index, resource), "", "", action);
             }
             return update(expectedAccountId, index, resource, action);
         });
     }
 
+    private String resolveOwner(String index, String resource) {
+        String owner = read(index);
+        if (owner.isEmpty()) {
+            throw DomainException.missing(resource);
+        }
+        return owner;
+    }
+
     private <T> T update(String accountId, String index, String resource, Function<Account, T> action) {
+        String snapshot = accountField(accountId);
+        boolean indexed = !index.isEmpty();
+        List<String> fields = indexed ? List.of(RedisStoreIdentity.FIELD, snapshot, index)
+                : List.of(RedisStoreIdentity.FIELD, snapshot);
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-            String existingOwner = index.isEmpty() ? "" : read(index);
+            List<String> values = readFields(fields);
+            String existingOwner = indexed ? Objects.toString(values.get(2), "") : "";
             if (!existingOwner.isEmpty() && !existingOwner.equals(accountId)) {
                 throw DomainException.conflict("ID_CONFLICT", resource + " ID belongs to another account.");
             }
 
-            String before = read(accountField(accountId));
+            String before = Objects.toString(values.get(1), "");
             if (before.isEmpty()) {
                 if (!read(creationField(accountId)).isEmpty()) {
                     throw unavailable();
@@ -118,12 +134,15 @@ public class RedisAccountStore implements AccountStore {
     }
 
     private String read(String field) {
-        List<String> values = state.multiGet(RedisKeys.STATE, List.of(RedisStoreIdentity.FIELD, field));
+        return Objects.toString(readFields(List.of(RedisStoreIdentity.FIELD, field)).get(1), "");
+    }
+
+    private List<String> readFields(List<String> fields) {
+        List<String> values = state.multiGet(RedisKeys.STATE, fields);
         if (!identity.value().equals(values.getFirst())) {
             throw unavailable();
         }
-        String value = values.getLast();
-        return value == null ? "" : value;
+        return values;
     }
 
     private static String creationField(String accountId) {
