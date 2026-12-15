@@ -23,4 +23,5 @@ Live Spring Boot, Docker smoke, and hosted CI checks passed.
 - [x] Record phase reviews and benchmark protocol
 - [x] Add a manual k6 workflow that saves run evidence
 - [x] Run k6 and record benchmark results
+- [x] Remove the redundant Redis account read during authorization
 - [ ] Sustain 5,000 offered authorizations per second under the latency and correctness thresholds

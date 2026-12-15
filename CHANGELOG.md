@@ -19,6 +19,7 @@
 
 ### Phase 3
 
+- Reduce Redis reads for a new authorization from four to two before the atomic Lua commit.
 - Add Prometheus and Grafana configuration for authorization throughput, latency, and decision outcomes.
 - Add Kubernetes, Terraform, and k6 examples and document the performance workload and verification gates.
 - Add a manual authorization benchmark workflow with downloadable k6 summaries and runner details.

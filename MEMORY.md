@@ -10,5 +10,6 @@
 
 - The default Compose app runs in memory. The distributed overlay enables Redis, Kafka, and PostgreSQL and requires an intact store identity for restart.
 - Maven verification, the Docker smoke check, and distributed failure-injection checks passed. Chromium workbench checks used API fixtures.
-- `dev` is the GitHub default branch. Runtime verification changes are in the `ci/runtime-verification` review branch.
+- `dev` is the GitHub default branch. PRs #1 and #2 added runtime verification and the local health check.
+- Redis card ownership is fixed at creation. Authorization resolves that index, then reads the snapshot and authorization owner together. Revisit this lookup if cards ever move between accounts.
 - GitHub Actions runs live verification on `dev`. Run **Authorization benchmark** manually for a named store profile, and keep benchmark results tied to the commit and runner recorded in the artifact.

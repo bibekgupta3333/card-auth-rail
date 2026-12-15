@@ -37,8 +37,7 @@ public class AuthorizationService {
         long started = System.nanoTime();
         String outcome = "error";
         try {
-            String accountId = store.transactCard(command.cardId(), null, Account::id);
-            AuthorizationDecision decision = store.transactAuthorization(command.authorizationId(), accountId,
+            AuthorizationDecision decision = store.transactAuthorizationForCard(command.authorizationId(), command.cardId(),
                     account -> evaluate(account, command, started));
             outcome = decision.decision().name().toLowerCase(Locale.ROOT);
             meters.counter("cardguard.authorization.decisions", "decision", decision.decision().name(),
