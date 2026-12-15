@@ -38,6 +38,16 @@ public class InMemoryAccountStore implements AccountStore {
     }
 
     @Override
+    public <T> T transactAuthorizationForCard(String authorizationId, String cardId, Function<Account, T> action) {
+        // Card ownership is fixed. The authorization callback still validates the card under the account lock.
+        String accountId = cardOwners.get(cardId);
+        if (accountId == null) {
+            throw DomainException.missing("Card");
+        }
+        return transactAuthorization(authorizationId, accountId, action);
+    }
+
+    @Override
     public <T> T transactCard(String cardId, String expectedAccountId, Function<Account, T> action) {
         return transactIndexed(cardOwners, cardId, expectedAccountId, "Card", action);
     }
