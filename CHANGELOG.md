@@ -22,3 +22,4 @@
 - Add Prometheus and Grafana configuration for authorization throughput, latency, and decision outcomes.
 - Add Kubernetes, Terraform, and k6 examples and document the performance workload and verification gates.
 - Add a manual authorization benchmark workflow with downloadable k6 summaries and runner details.
+- Record local k6 screening results for both account stores and verify Kafka, PostgreSQL, and Redis failure handling in CI.

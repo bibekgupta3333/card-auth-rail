@@ -15,4 +15,26 @@ Run **Authorization benchmark** manually on the default branch. Choose `memory` 
 
 Download the run's `cardguard-benchmark` artifact for the k6 summaries and runner details. GitHub-hosted runners share infrastructure. Use dedicated hardware for the final 5,000 requests-per-second measurement, and include the runner or host details alongside any published results.
 
-The performance gate is p99 under 50 ms at a tested rate of 5,000 authorizations per second, alongside zero duplicate reservations and zero overspend in the race test. No measured latency or throughput results are available from this workspace.
+The performance gate is p99 under 50 ms at a tested rate of 5,000 authorizations per second, alongside zero duplicate reservations and zero overspend in the race test.
+
+
+## Local screening results
+
+Measured on December 14, 2026 with application code from `b5dfd04`. The Apple M4 Pro host had 12 CPU cores and 24 GiB RAM. Docker Desktop 28.5.1 allocated 12 virtual CPUs and approximately 7.7 GiB RAM. The app ran in its Java 21 container and k6 1.0.0 ran on the host.
+
+Each row is a single 30-second run on a fresh Compose stack. The 100 RPS runs used 16 synthetic accounts. Higher rates used 256. The client measured elapsed request time in whole milliseconds. Completed authorizations per second come from k6's iteration rate, which includes time spent finishing in-flight work.
+
+| Store | Offered req/s | Completed req/s | p50 ms | p95 ms | p99 ms | Dropped |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| memory | 100 | 99.8 | 1 | 3 | 4 | 0 |
+| memory | 500 | 488.1 | 1 | 1 | 3 | 0 |
+| memory | 1,000 | 976.1 | 1 | 1 | 2 | 0 |
+| memory | 5,000 | 4,866.8 | 1 | 4 | 20 | 535 |
+| redis | 100 | 99.7 | 5 | 7 | 8 | 0 |
+| redis | 500 | 479.3 | 2 | 4 | 8 | 0 |
+| redis | 1,000 | 919.4 | 6 | 117 | 157 | 1,051 |
+
+
+Both profiles passed 20 concurrent reservation races with zero failed checks. Across the latency runs, every completed authorization had the expected decision and no authorization returned an HTTP error.
+
+The memory profile measured 20 ms p99 at 5,000 offered requests per second and dropped 535 iterations. Redis reached 157 ms p99 and dropped 1,051 iterations at 1,000 offered requests per second, so higher Redis rates were skipped. The runs leave the combined throughput and latency gate open. The HTTP measurements exclude Kafka-to-PostgreSQL projection lag.

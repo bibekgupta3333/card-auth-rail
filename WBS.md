@@ -7,14 +7,14 @@
 - [x] Clearing, reversal, refunds, ledger, and concurrency tests
 - [x] Browser workbench with lifecycle controls
 
-Verification gate: live Spring Boot and Docker smoke tests pending.
+Live Spring Boot, Docker smoke, and hosted CI checks passed.
 
 ## Phase 2 · Distributed state and audit trail
 
 - [x] Redis atomic commit and stream, Kafka relay, and PostgreSQL event deduplication
 - [x] Versioned protobuf contract and gRPC adapter
 - [x] Run build and distributed verification on pushes to `dev`
-- [ ] Run the distributed replay and failure-injection workflow
+- [x] Run the distributed replay and failure-injection workflow
 
 ## Phase 3 · Portfolio operations
 
@@ -22,4 +22,5 @@ Verification gate: live Spring Boot and Docker smoke tests pending.
 - [x] Kubernetes, Terraform, CI, and k6 workload examples
 - [x] Record phase reviews and benchmark protocol
 - [x] Add a manual k6 workflow that saves run evidence
-- [ ] Run k6 and record benchmark results
+- [x] Run k6 and record benchmark results
+- [ ] Sustain 5,000 offered authorizations per second under the latency and correctness thresholds
