@@ -70,6 +70,8 @@ On the same Apple M4 Pro and Docker Desktop configuration, each run used a fresh
 
 Both runs passed all 80 reservation race checks, with zero HTTP failures and zero unexpected authorization decisions. The 60-second run recorded a native k6 HTTP p99 of 15.46 ms. k6 schedules arrivals at the configured rate and waits for in-flight work to finish. Its iteration-rate summary includes that drain period and reported 4,901.4 completed iterations per second on the 60-second run. The completion count and zero dropped iterations confirm that all scheduled arrivals were served.
 
+The final harness repeated the 60-second test with 750 preallocated virtual users and the same offered rate, warm-up, and account count. It completed all 300,000 planned authorizations with 5 ms client p99, 4.89 ms native HTTP p99, zero drops, zero HTTP failures, and all 80 race checks passing.
+
 ## Distributed capacity and audit projection
 
 On the same host, the existing Redis build (`23ff2c4`) completed all 30,000 scheduled authorizations in a 30-second run at 1,000 offered requests per second across 1,000 accounts. It recorded 11 ms client p99, zero drops, and passed all 80 race checks. That run did not verify how quickly PostgreSQL caught up.
@@ -83,3 +85,6 @@ A fresh distributed stack then ran a 30-second target test with 5,000 accounts, 
 Every completed measured request had the expected decision, and the accompanying race test passed all 80 checks. PostgreSQL contained 117,487 distinct measured approval records by the second post-run sample. The authorization throughput and latency thresholds remain open for this profile.
 
 The revision experiment reduced the expected-state argument sent to Redis from a full snapshot to roughly 50 bytes. An isolated serialization probe produced approximately 207 KB after 117 authorizations on one account. The experiment still writes the full updated snapshot and introduces a storage format older apps cannot read, so the audit changes ship without the revision format. Reducing the amount of history rewritten for each authorization is the next distributed performance task.
+
+
+The same distributed workload ran again with audit batching and the original Redis snapshot format. It completed **117,657 of 150,000** planned requests, with **469 ms client p99** and **32,343 drops**. The run had zero HTTP failures, zero unexpected decisions, and all 80 race checks passed. PostgreSQL had 117,657 distinct approval records by the second post-run sample. The experimental revision comparison showed no benefit in these single runs.
