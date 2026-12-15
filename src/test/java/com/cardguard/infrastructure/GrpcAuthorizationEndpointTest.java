@@ -30,7 +30,8 @@ class GrpcAuthorizationEndpointTest {
         var accounts = new AccountService(store, clock);
         accounts.create(new AccountService.CreateAccount("SYN-ACCOUNT-GRPC", "USD", 10_000));
         new CardService(store, clock).create(new CardService.CreateCard("SYN-CARD-GRPC", "SYN-ACCOUNT-GRPC"));
-        try (var meters = new SimpleMeterRegistry()) {
+        var meters = new SimpleMeterRegistry();
+        try {
             var endpoint = new GrpcAuthorizationEndpoint(
                     new AuthorizationService(store, clock, new DecisionEngine(), new FraudEngine(), meters),
                     new LifecycleService(store, clock));
@@ -57,6 +58,8 @@ class GrpcAuthorizationEndpointTest {
             assertThat(clearing.completed).isTrue();
             assertThat(clearing.value.getPostedBalanceMinor()).isEqualTo(2_000);
             assertThat(accounts.ledger("SYN-ACCOUNT-GRPC")).hasSize(2);
+        } finally {
+            meters.close();
         }
     }
 
