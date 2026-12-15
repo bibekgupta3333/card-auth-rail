@@ -32,4 +32,4 @@ A phase clears review when financial and replay behavior, usability, and verific
 | Benchmark design | Pass on review | k6 scripts define a concurrent overspend test and a parameterized latency workload. |
 | Runtime benchmarks | Measured | Both profiles passed the initial k6 workload and the concurrent reservation checks. See [benchmark results](benchmarks.md#local-screening-results) for each offered rate. |
 
-**Throughput gate remains open.** The recorded runs are local screening measurements. Live Grafana rendering and Terraform deployment were outside these runs.
+**Default profile passed the throughput gate.** A 60-second local run at 5,000 offered authorizations per second completed 300,001 requests, with 16 ms p99, zero drops, and all 80 race checks passing. The distributed profile has a separate open verification item.

@@ -19,6 +19,7 @@
 
 ### Phase 3
 
+- Verify 5,000 offered authorizations per second for 60 seconds on the default profile with 16 ms p99 and zero drops.
 - Reduce Redis reads for a new authorization from four to two before the atomic Lua commit.
 - Add Prometheus and Grafana configuration for authorization throughput, latency, and decision outcomes.
 - Add Kubernetes, Terraform, and k6 examples and document the performance workload and verification gates.

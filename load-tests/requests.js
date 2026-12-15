@@ -2,24 +2,39 @@ import http from 'k6/http';
 
 const baseUrl = (__ENV.BASE_URL || 'http://localhost:8080').replace(/\/$/, '');
 
-export function createFixture(suffix, postedBalanceMinor = 1_000_000_000_000) {
-  const accountId = `SYN-ACCOUNT-${suffix}`;
-  const cardId = `SYN-CARD-${suffix}`;
-  expectStatus('create account', send('POST', '/accounts', {
-    accountId,
-    postedBalanceMinor,
-    currency: 'USD',
-  }), 201);
-  expectStatus('create card', send('POST', '/cards', { cardId, accountId }), 201);
-  expectStatus('set policy', send('PUT', `/cards/${cardId}/policy`, {
-    transactionLimitMinor: 1_000_000_000_000,
-    dailyLimitMinor: 1_000_000_000_000,
-    monthlyLimitMinor: 1_000_000_000_000,
-    allowedCountries: ['US'],
-    velocityLimit: 100000,
-    fraudThreshold: 101,
-  }), 200);
-  return { accountId, cardId };
+export function createFixture(suffix, postedBalanceMinor) {
+  return createFixtures([suffix], postedBalanceMinor)[0];
+}
+
+export function createFixtures(suffixes, postedBalanceMinor = 1_000_000_000_000) {
+  const fixtures = suffixes.map(suffix => ({
+    accountId: `SYN-ACCOUNT-${suffix}`,
+    cardId: `SYN-CARD-${suffix}`,
+  }));
+  for (let offset = 0; offset < fixtures.length; offset += 16) {
+    const batch = fixtures.slice(offset, offset + 16);
+    provision('create account', 201, batch.map(fixture => request('POST', '/accounts', {
+      accountId: fixture.accountId,
+      postedBalanceMinor,
+      currency: 'USD',
+    }, 'fixture')));
+    provision('create card', 201, batch.map(fixture => request('POST', '/cards', fixture, 'fixture')));
+    provision('set policy', 200, batch.map(fixture => request('PUT', `/cards/${fixture.cardId}/policy`, {
+      transactionLimitMinor: 1_000_000_000_000,
+      dailyLimitMinor: 1_000_000_000_000,
+      monthlyLimitMinor: 1_000_000_000_000,
+      allowedCountries: ['US'],
+      velocityLimit: 100000,
+      fraudThreshold: 101,
+    }, 'fixture')));
+  }
+  return fixtures;
+}
+
+function provision(action, status, requests) {
+  for (const response of http.batch(requests)) {
+    expectStatus(action, response, status);
+  }
 }
 
 export function authorizationRequest(authorizationId, cardId, amountMinor) {
