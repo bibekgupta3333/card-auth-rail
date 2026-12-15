@@ -9,6 +9,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -37,23 +38,46 @@ public class PostgresAuditProjection {
     }
 
     @KafkaListener(topics = "${cardguard.kafka.audit-topic:card.audit.events}",
-            groupId = "cardguard-audit-projection",
+            groupId = "cardguard-audit-projection", batch = "true",
             properties = {"auto.offset.reset=earliest", "enable.auto.commit=false",
                     "key.deserializer=org.apache.kafka.common.serialization.StringDeserializer",
                     "value.deserializer=org.apache.kafka.common.serialization.StringDeserializer"})
-    public void project(String payload) throws SQLException {
-        AuditEvent event = codec.decode(payload, AuditEvent.class);
+    public void project(List<String> payloads) throws SQLException {
+        List<AuditEvent> events = payloads.stream().map(payload -> codec.decode(payload, AuditEvent.class)).toList();
         try (Connection connection = connections.open()) {
             ensureSchema(connection);
-            try (PreparedStatement statement = connection.prepareStatement(INSERT)) {
+            connection.setAutoCommit(false);
+            try {
+                writeBatch(connection, events, payloads);
+                connection.commit();
+            } catch (SQLException | RuntimeException failure) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackFailure) {
+                    failure.addSuppressed(rollbackFailure);
+                }
+                throw failure;
+            }
+        }
+    }
+
+    private static void writeBatch(Connection connection, List<AuditEvent> events, List<String> payloads)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(INSERT)) {
+            for (int index = 0; index < events.size(); index++) {
+                AuditEvent event = events.get(index);
                 statement.setString(1, event.eventId());
                 statement.setString(2, event.accountId());
                 statement.setString(3, event.eventType());
                 statement.setLong(4, event.aggregateVersion());
                 statement.setObject(5, OffsetDateTime.ofInstant(event.timestamp(), ZoneOffset.UTC));
-                statement.setString(6, payload);
-                if (statement.executeUpdate() == 0) {
-                    verifyReplay(connection, event.eventId(), payload);
+                statement.setString(6, payloads.get(index));
+                statement.addBatch();
+            }
+            int[] updates = statement.executeBatch();
+            for (int index = 0; index < updates.length; index++) {
+                if (updates[index] != 1) {
+                    verifyReplay(connection, events.get(index).eventId(), payloads.get(index));
                 }
             }
         }

@@ -4,7 +4,9 @@ import com.cardguard.account.AuditEvent;
 import com.cardguard.infrastructure.redis.RedisKeys;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -27,6 +29,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnProperty(name = "cardguard.store", havingValue = "redis")
 public class RedisAuditRelay {
+    private static final int BATCH_SIZE = 512;
     private static final Logger LOG = LoggerFactory.getLogger(RedisAuditRelay.class);
     private static final RedisScript<Long> ADVANCE =
             RedisScript.of(new ClassPathResource("redis/advance-relay.lua"), Long.class);
@@ -46,7 +49,7 @@ public class RedisAuditRelay {
         failures = registry.counter("cardguard.audit.relay.failures");
     }
 
-    @Scheduled(fixedDelayString = "${cardguard.audit.poll-ms:250}")
+    @Scheduled(fixedDelayString = "${cardguard.audit.poll-ms:25}")
     public void poll() {
         try {
             publishBatch();
@@ -65,21 +68,22 @@ public class RedisAuditRelay {
             cursor = "0-0";
         }
         StreamOperations<String, String, String> stream = redis.opsForStream();
-        List<MapRecord<String, String, String>> records = stream.read(StreamReadOptions.empty().count(32),
+        List<MapRecord<String, String, String>> records = stream.read(StreamReadOptions.empty().count(BATCH_SIZE),
                 StreamOffset.create(RedisKeys.STREAM, ReadOffset.from(cursor)));
-        if (records == null) {
+        if (records == null || records.isEmpty()) {
             return;
         }
+        var acknowledgements = new ArrayList<CompletableFuture<?>>();
         for (MapRecord<String, String, String> record : records) {
             for (AuditEvent event : codec.decodeEvents(record.getValue().get("events"))) {
-                kafka.send(topic, event.accountId(), codec.encode(event)).get(5, TimeUnit.SECONDS);
+                var acknowledgement = kafka.send(topic, event.accountId(), codec.encode(event));
+                if (acknowledgement.isCompletedExceptionally()) {
+                    acknowledgement.get();
+                }
+                acknowledgements.add(acknowledgement);
             }
-            String next = record.getId().getValue();
-            Long advanced = redis.execute(ADVANCE, List.of(RedisKeys.RELAY_CURSOR), cursor, next);
-            if (!Long.valueOf(1).equals(advanced)) {
-                return;
-            }
-            cursor = next;
         }
+        CompletableFuture.allOf(acknowledgements.toArray(CompletableFuture<?>[]::new)).get(5, TimeUnit.SECONDS);
+        redis.execute(ADVANCE, List.of(RedisKeys.RELAY_CURSOR), cursor, records.getLast().getId().getValue());
     }
 }

@@ -17,6 +17,8 @@
 - Require Redis and PostgreSQL store identity agreement at startup and exercise loss and outage scenarios in CI.
 - Run the live build and distributed verification workflows on pushes to `dev`.
 
+- Batch Kafka relay sends and PostgreSQL audit writes while preserving at-least-once delivery and replay checks.
+
 ### Phase 3
 
 - Verify 5,000 offered authorizations per second for 60 seconds on the default profile with 16 ms p99 and zero drops.
