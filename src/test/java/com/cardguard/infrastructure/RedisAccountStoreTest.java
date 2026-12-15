@@ -94,6 +94,20 @@ class RedisAccountStoreTest {
             assertThat(accounts.ledger("SYN-ACCOUNT-REDIS")).hasSize(2);
             assertThat(redis.opsForStream().size(RedisKeys.STREAM)).isEqualTo(6L);
 
+            accounts.create(new CreateAccount("SYN-ACCOUNT-OTHER", "USD", 10_000));
+            new CardService(store, clock).create(new CreateCard("SYN-CARD-OTHER", "SYN-ACCOUNT-OTHER"));
+            var conflict = request(approval, "SYN-CARD-OTHER");
+            assertThat(assertThrows(DomainException.class, () -> service.authorize(conflict)).code())
+                    .isEqualTo("ID_CONFLICT");
+            assertThat(accounts.balance("SYN-ACCOUNT-OTHER").availableBalanceMinor()).isEqualTo(10_000);
+
+            // Count the two hash reads on the isolated Redis instance, excluding fixture setup.
+            assertThat(REDIS.execInContainer("redis-cli", "CONFIG", "RESETSTAT").getStdout().trim()).isEqualTo("OK");
+            assertThat(service.authorize(request("auth_other", "SYN-CARD-OTHER")).availableBalanceMinor())
+                    .isEqualTo(2_000);
+            assertThat(REDIS.execInContainer("redis-cli", "INFO", "commandstats").getStdout())
+                    .contains("cmdstat_hmget:calls=2,");
+
             redis.opsForHash().delete(RedisKeys.STATE, "account:SYN-ACCOUNT-REDIS");
             assertThat(assertThrows(DomainException.class,
                     () -> accounts.create(new CreateAccount("SYN-ACCOUNT-REDIS", "USD", 10_000))).kind())
@@ -112,6 +126,10 @@ class RedisAccountStoreTest {
     }
 
     private static AuthorizationCommand request(String id) {
-        return new AuthorizationCommand(id, "SYN-CARD-REDIS", "merchant_test", "5734", 8_000, "USD", "US", null);
+        return request(id, "SYN-CARD-REDIS");
+    }
+
+    private static AuthorizationCommand request(String id, String cardId) {
+        return new AuthorizationCommand(id, cardId, "merchant_test", "5734", 8_000, "USD", "US", null);
     }
 }
