@@ -38,3 +38,17 @@ Each row is a single 30-second run on a fresh Compose stack. The 100 RPS runs us
 Both profiles passed 20 concurrent reservation races with zero failed checks. Across the latency runs, every completed authorization had the expected decision and no authorization returned an HTTP error.
 
 The memory profile measured 20 ms p99 at 5,000 offered requests per second and dropped 535 iterations. Redis reached 157 ms p99 and dropped 1,051 iterations at 1,000 offered requests per second, so higher Redis rates were skipped. The runs leave the combined throughput and latency gate open. The HTTP measurements exclude Kafka-to-PostgreSQL projection lag.
+
+## Redis read optimization
+
+On the same host, each run used a fresh distributed stack, 20 reservation races, then 30 seconds at 1,000 offered requests/s with 256 accounts and 100 virtual users. The baseline ran on the health-check branch at `dfe8026`, whose tree matches `e731f50`. Both follow-ups used the same image built from `23ff2c4`.
+
+| Run | Completed req/s | p50 ms | p95 ms | p99 ms | Dropped |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 930.5 | 6 | 113 | 132 | 778 |
+| Two reads, first run | 955.3 | 3 | 52 | 113 | 170 |
+| Two reads, repeat | 947.5 | 4 | 96 | 112 | 242 |
+
+All three runs passed 80 race checks each and recorded zero HTTP failures and unexpected decisions. Redis command statistics confirmed two HMGET calls for a new uncontended authorization. The atomic commit still compares the full account snapshot.
+
+Both follow-ups missed the p99 and zero-drop thresholds. The fixed virtual-user pool filled, and the measurements include startup effects and growing account history. These short runs cannot isolate the remaining bottleneck. Repeat with a larger pool and monitor client CPU and snapshot sizes before increasing the offered rate.
