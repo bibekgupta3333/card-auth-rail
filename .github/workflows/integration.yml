@@ -1,0 +1,106 @@
+name: Distributed authorization
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  compose-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_FILE: compose.yaml:compose.integration.yaml
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start distributed demo
+        run: docker compose up --build --wait --wait-timeout 120
+      - name: Check authorization, idempotency, and audit replay
+        shell: bash
+        run: |
+          authorize() {
+            local id="$1"
+            local request
+            request=$(jq -nc --arg id "$id" '{authorizationId:$id,cardId:"SYN-CARD-001",merchantId:"merchant_ci",merchantCategoryCode:"5734",amountMinor:100,currency:"USD",country:"US"}')
+            curl --fail --silent --show-error --max-time 10 \
+              -H 'Content-Type: application/json' --data "$request" \
+              http://localhost:8080/api/v1/authorizations \
+              | jq -ce 'select(.decision == "APPROVED" and .reservedAmountMinor == 100) | {authorizationId,decision,reasonCode,reservedAmountMinor,availableBalanceMinor}'
+          }
+
+          audit_count() {
+            local id="$1"
+            docker compose exec -T postgres psql -XAt -v ON_ERROR_STOP=1 \
+              -U cardguard -d cardguard -v authorization_id="$id" <<'SQL'
+          SELECT COUNT(*) FROM audit_events
+          WHERE account_id = 'SYN-ACCOUNT-001'
+            AND event_type = 'AUTHORIZATION_APPROVED'
+            AND payload ->> 'referenceId' = :'authorization_id';
+          SQL
+          }
+
+          wait_for_audit() {
+            local id="$1"
+            local count
+            for _ in {1..60}; do
+              count=$(audit_count "$id")
+              if [[ "$count" == 1 ]]; then
+                return
+              fi
+              if [[ "$count" != 0 ]]; then
+                echo "Expected one durable event for $id but found $count" >&2
+                return 1
+              fi
+              sleep 2
+            done
+            echo "Timed out waiting for a durable audit event for $id" >&2
+            return 1
+          }
+
+          before=$(authorize auth_ci_distributed)
+          replay=$(authorize auth_ci_distributed)
+          test "$before" = "$replay"
+          wait_for_audit auth_ci_distributed
+
+          docker compose stop kafka
+          during=$(authorize auth_ci_distributed_outage)
+          test "$(audit_count auth_ci_distributed_outage)" = 0
+          docker compose up --wait --wait-timeout 90 kafka
+
+          wait_for_audit auth_ci_distributed_outage
+          replay=$(authorize auth_ci_distributed_outage)
+          test "$during" = "$replay"
+          test "$(audit_count auth_ci_distributed)" = 1
+          test "$(audit_count auth_ci_distributed_outage)" = 1
+
+          docker compose stop postgres
+          db_down=$(authorize auth_ci_postgres_outage)
+          docker compose up --wait --wait-timeout 90 postgres
+          wait_for_audit auth_ci_postgres_outage
+          test "$db_down" = "$(authorize auth_ci_postgres_outage)"
+      - name: Verify loss of Redis ledger state fails closed
+        shell: bash
+        run: |
+          docker compose exec -T redis redis-cli DEL 'cardguard:{ledger}:state'
+          status=$(curl --max-time 10 --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            --data '{"authorizationId":"auth_ci_after_loss","cardId":"SYN-CARD-001","merchantId":"merchant_ci","merchantCategoryCode":"5734","amountMinor":100,"currency":"USD","country":"US"}' \
+            http://localhost:8080/api/v1/authorizations)
+          test "$status" = 503
+          docker compose restart app
+          for _ in {1..30}; do
+            if docker compose logs --no-color app | grep -F 'CardGuard store identity is inconsistent'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Stop distributed demo
+        if: always()
+        run: docker compose down --volumes

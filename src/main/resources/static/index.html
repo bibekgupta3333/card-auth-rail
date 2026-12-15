@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121827">
+  <meta name="description" content="Simulate corporate card authorizations and inspect the resulting decisions, holds, and ledger entries.">
+  <title>Authorization Workbench · CardGuard</title>
+  <link rel="stylesheet" href="workbench.css">
+  <script src="workbench.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#workbench">Skip to workbench</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#workbench"><span class="brand-mark" aria-hidden="true"></span>CardGuard</a>
+      <nav aria-label="Primary">
+        <a href="#workbench">Workbench</a>
+        <a href="#activity">History</a>
+      </nav>
+      <span class="environment"><span aria-hidden="true"></span>Synthetic sandbox</span>
+    </div>
+  </header>
+  <main class="page" id="workbench">
+    <section class="page-intro" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">Authorization<br class="title-break"> workbench<span class="title-period" aria-hidden="true">.</span></h1>
+        <p>Run a card request and follow the decision from policy check to ledger.</p>
+      </div>
+      <article class="account-card" aria-labelledby="available-label">
+        <div class="account-top">
+          <div>
+            <span class="account-id" id="card-id">SYN-CARD-001</span>
+            <h2 id="available-label">Available balance</h2>
+          </div>
+          <span class="card-status" id="card-status">Connecting</span>
+        </div>
+        <strong class="available-value" id="available-amount">—</strong>
+        <dl class="balances">
+          <div><dt>Posted</dt><dd id="posted-amount">—</dd></div>
+          <div><dt>Active holds</dt><dd id="reserved-amount">—</dd></div>
+        </dl>
+      </article>
+    </section>
+
+    <p class="alert" id="connection-message" hidden></p>
+    <span class="visually-hidden" id="announcement" role="status"></span>
+
+    <div class="station">
+      <section class="compose panel" aria-labelledby="compose-title">
+        <div class="section-heading">
+          <h2 id="compose-title">New request</h2>
+          <span class="payload-unit" aria-label="Currency US dollars">USD</span>
+        </div>
+        <div class="presets" aria-label="Request presets">
+          <button class="preset-button" type="button" data-preset="routine">Software purchase</button>
+          <button class="preset-button" type="button" data-preset="blocked">Blocked category</button>
+          <button class="preset-button" type="button" data-preset="limit">Over limit</button>
+        </div>
+
+        <form id="authorization-form">
+          <div class="input-field">
+            <label for="amount">Purchase amount</label>
+            <div class="money-input">
+              <span aria-hidden="true">$</span>
+              <input id="amount" name="amount" inputmode="decimal" maxlength="14" value="85.00" required>
+            </div>
+          </div>
+          <div class="form-grid">
+            <div class="input-field">
+              <label for="merchant">Merchant</label>
+              <select id="merchant" name="merchant" aria-describedby="merchant-category">
+                <option value="merchant_cloud">Nimbus Cloud</option>
+                <option value="merchant_travel">Orbit Travel</option>
+                <option value="merchant_cafe">Juniper Café</option>
+                <option value="merchant_casino">Neon Casino</option>
+              </select>
+              <small id="merchant-category">Software · MCC 5734</small>
+            </div>
+            <div class="input-field">
+              <label for="country">Country</label>
+              <select id="country" name="country">
+                <option value="US">United States</option>
+                <option value="CA">Canada</option>
+                <option value="GB">United Kingdom</option>
+                <option value="BR">Brazil</option>
+              </select>
+            </div>
+          </div>
+          <div class="input-field request-id-field">
+            <label for="request-id">Authorization ID</label>
+            <div class="inline-input">
+              <input id="request-id" name="authorizationId" type="text" spellcheck="false" maxlength="64"
+                pattern="[A-Za-z0-9_-]+" aria-describedby="id-hint" required>
+              <button class="button secondary" id="new-id" type="button">New ID</button>
+            </div>
+            <small id="id-hint">Send the same request again to verify idempotency.</small>
+          </div>
+          <p class="alert" id="request-message" hidden></p>
+          <button class="button primary send-button" id="authorize" type="submit">Run authorization <span aria-hidden="true">↗</span></button>
+        </form>
+
+        <div class="card-control">
+          <div>
+            <strong>Card controls</strong>
+            <p id="policy-summary">Loading spending policy…</p>
+          </div>
+          <button class="button secondary" id="freeze" type="button" disabled>Freeze card</button>
+        </div>
+      </section>
+
+      <section class="inspect panel" aria-labelledby="inspect-title">
+        <div class="section-heading">
+          <h2 id="inspect-title">Decision trace</h2>
+          <span class="trace-light" id="trace-indicator" aria-hidden="true"></span>
+        </div>
+        <div class="trace-empty" id="trace-empty">
+          <div class="trace-symbol" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          <strong>No decision yet</strong>
+          <p>Run a request to see which rules ran and why the engine approved or declined it.</p>
+        </div>
+
+        <div class="trace-result" id="trace-result" hidden>
+          <div class="receipt" id="receipt">
+            <div class="receipt-main">
+              <div>
+                <p class="receipt-tag" id="decision-id"></p>
+                <strong id="decision-status"></strong>
+                <p id="decision-reason"></p>
+              </div>
+              <div class="receipt-values">
+                <span>Reserved at decision</span>
+                <strong id="decision-amount"></strong>
+                <span id="decision-time"></span>
+              </div>
+            </div>
+          </div>
+
+          <ol id="rules" class="rule-list" aria-label="Evaluated rules"></ol>
+          <details id="fraud-detail" class="fraud-detail">
+            <summary>Fraud signals <span id="fraud-score"></span></summary>
+            <ul id="fraud-signals"></ul>
+          </details>
+
+          <div class="lifecycle">
+            <div class="lifecycle-title">
+              <h3>Authorization lifecycle</h3>
+              <span class="lifecycle-status" id="lifecycle-status"></span>
+            </div>
+            <p class="alert" id="lifecycle-message" hidden></p>
+            <div class="lifecycle-actions" id="lifecycle-actions" hidden>
+              <button class="button secondary" id="clear" type="button">Clear hold</button>
+              <button class="button secondary" id="reverse" type="button">Reverse hold</button>
+            </div>
+            <form class="refund-form" id="refund-form" hidden>
+              <div class="input-field">
+                <label for="refund">Refund amount</label>
+                <div class="money-input">
+                  <span aria-hidden="true">$</span>
+                  <input id="refund" name="refund" inputmode="decimal" maxlength="14" required>
+                </div>
+              </div>
+              <button class="button secondary" id="refund-button" type="submit">Refund</button>
+            </form>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="activity panel" id="activity" aria-labelledby="activity-title">
+      <div class="activity-heading">
+        <h2 id="activity-title">Account history</h2>
+        <div class="history-switch" aria-label="History views">
+          <button type="button" id="audit-view" aria-controls="audit" aria-pressed="true">Audit trail</button>
+          <button type="button" id="ledger-view" aria-controls="ledger" aria-pressed="false">Ledger entries</button>
+        </div>
+      </div>
+      <div id="audit">
+        <p class="history-empty" id="audit-empty">No events yet.</p>
+        <ol class="audit-list" id="audit-list"></ol>
+      </div>
+      <div id="ledger" hidden>
+        <p class="history-empty" id="ledger-empty">Clear an authorization to see the journal entries.</p>
+        <div class="table-scroll" id="ledger-table" hidden>
+          <table>
+            <caption class="visually-hidden">Account ledger entries</caption>
+            <thead><tr><th scope="col">Operation</th><th scope="col">Ledger account</th><th scope="col">Debit</th><th scope="col">Credit</th></tr></thead>
+            <tbody id="ledger-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <footer class="page-footer">
+      <span>CardGuard simulator</span>
+      <span>Synthetic cards and funds</span>
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package cardguard.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_package = "com.cardguard.contracts.v1";
+option java_multiple_files = true;
+
+service CardAuthorizationService {
+    rpc Authorize(AuthorizationRequest) returns (AuthorizationResponse);
+    rpc Clear(LifecycleRequest) returns (TransactionResponse);
+    rpc Reverse(LifecycleRequest) returns (TransactionResponse);
+    rpc Refund(LifecycleRequest) returns (TransactionResponse);
+}
+
+message AuthorizationRequest {
+    string authorization_id = 1;
+    string card_id = 2;
+    string merchant_id = 3;
+    string merchant_category_code = 4;
+    int64 amount_minor = 5;
+    string currency = 6;
+    string country = 7;
+    google.protobuf.Timestamp timestamp = 8;
+}
+
+message AuthorizationResponse {
+    string authorization_id = 1;
+    string decision = 2;
+    string reason_code = 3;
+    int64 reserved_amount_minor = 4;
+    int64 available_balance_minor = 5;
+    int64 processing_time_ms = 6;
+    int32 fraud_score = 7;
+    repeated RuleEvaluation rules = 8;
+    repeated FraudSignal fraud_signals = 9;
+}
+
+message RuleEvaluation {
+    string rule = 1;
+    bool passed = 2;
+    string reason_code = 3;
+}
+
+message FraudSignal {
+    string signal = 1;
+    int32 score = 2;
+}
+
+message LifecycleRequest {
+    string authorization_id = 1;
+    string operation_id = 2;
+    optional int64 amount_minor = 3;
+}
+
+message TransactionResponse {
+    string operation_id = 1;
+    string authorization_id = 2;
+    string type = 3;
+    int64 amount_minor = 4;
+    int64 posted_balance_minor = 5;
+    int64 reserved_amount_minor = 6;
+    int64 available_balance_minor = 7;
+    google.protobuf.Timestamp timestamp = 8;
+}

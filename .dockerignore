@@ -1,0 +1,12 @@
+.git
+.github
+docs
+infrastructure
+load-tests
+observability
+target
+*.log
+**/.terraform
+**/*.tfstate*
+.env
+.env.*

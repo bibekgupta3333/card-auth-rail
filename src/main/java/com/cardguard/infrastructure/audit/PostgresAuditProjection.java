@@ -1,0 +1,82 @@
+package com.cardguard.infrastructure.audit;
+
+import com.cardguard.account.AuditEvent;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.stereotype.Component;
+
+@Component
+@ConditionalOnProperty(name = "cardguard.store", havingValue = "redis")
+public class PostgresAuditProjection {
+    private static final String INSERT = """
+            INSERT INTO audit_events (event_id, account_id, event_type, aggregate_version, recorded_at, payload)
+            VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb))
+            ON CONFLICT (event_id) DO NOTHING
+            """;
+    private static final String MATCH = "SELECT payload = CAST(? AS jsonb) FROM audit_events WHERE event_id = ?";
+    private final AuditCodec codec;
+    private final PostgresConnections connections;
+    private final String schema;
+    private boolean initialized;
+
+    public PostgresAuditProjection(AuditCodec codec, PostgresConnections connections) throws IOException {
+        this.codec = codec;
+        this.connections = connections;
+        try (var input = new ClassPathResource("db/audit.sql").getInputStream()) {
+            this.schema = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    @KafkaListener(topics = "${cardguard.kafka.audit-topic:card.audit.events}",
+            groupId = "cardguard-audit-projection",
+            properties = {"auto.offset.reset=earliest", "enable.auto.commit=false",
+                    "key.deserializer=org.apache.kafka.common.serialization.StringDeserializer",
+                    "value.deserializer=org.apache.kafka.common.serialization.StringDeserializer"})
+    public void project(String payload) throws SQLException {
+        AuditEvent event = codec.decode(payload, AuditEvent.class);
+        try (Connection connection = connections.open()) {
+            ensureSchema(connection);
+            try (PreparedStatement statement = connection.prepareStatement(INSERT)) {
+                statement.setString(1, event.eventId());
+                statement.setString(2, event.accountId());
+                statement.setString(3, event.eventType());
+                statement.setLong(4, event.aggregateVersion());
+                statement.setObject(5, OffsetDateTime.ofInstant(event.timestamp(), ZoneOffset.UTC));
+                statement.setString(6, payload);
+                if (statement.executeUpdate() == 0) {
+                    verifyReplay(connection, event.eventId(), payload);
+                }
+            }
+        }
+    }
+
+    private static void verifyReplay(Connection connection, String eventId, String payload) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(MATCH)) {
+            statement.setString(1, payload);
+            statement.setString(2, eventId);
+            try (var result = statement.executeQuery()) {
+                if (!result.next() || !result.getBoolean(1)) {
+                    throw new SQLException("Audit history conflicts with a replayed event.");
+                }
+            }
+        }
+    }
+
+    private synchronized void ensureSchema(Connection connection) throws SQLException {
+        if (!initialized) {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute(schema);
+            }
+            initialized = true;
+        }
+    }
+}

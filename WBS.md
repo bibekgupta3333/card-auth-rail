@@ -1,0 +1,23 @@
+# Work breakdown structure
+
+## Phase 1 · Local authorization and lifecycle
+
+- [x] Standard Spring Boot build, demo data, and Docker app
+- [x] REST authorization, spend controls, fraud explanation, and idempotency
+- [x] Clearing, reversal, refunds, ledger, and concurrency tests
+- [x] Browser workbench with lifecycle controls
+
+Verification gate: live Spring Boot and Docker smoke tests pending.
+
+## Phase 2 · Distributed state and audit trail
+
+- [x] Redis atomic commit and stream, Kafka relay, and PostgreSQL event deduplication
+- [x] Versioned protobuf contract and gRPC adapter
+- [ ] Run the distributed replay and failure-injection workflow
+
+## Phase 3 · Portfolio operations
+
+- [x] Compose monitoring profile, Grafana, and Prometheus
+- [x] Kubernetes, Terraform, CI, and k6 workload examples
+- [x] Record phase reviews and benchmark protocol
+- [ ] Run k6 and record benchmark results
