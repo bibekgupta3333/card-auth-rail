@@ -48,7 +48,8 @@ class RedisAccountStoreTest {
         var configuration = new RedisStandaloneConfiguration(REDIS.getHost(), REDIS.getMappedPort(6379));
         var connections = new LettuceConnectionFactory(configuration);
         connections.afterPropertiesSet();
-        try (var meters = new SimpleMeterRegistry()) {
+        var meters = new SimpleMeterRegistry();
+        try {
             var redis = new StringRedisTemplate(connections);
             var codec = new AuditCodec(JsonMapper.builder().findAndAddModules().build());
             var identity = new RedisStoreIdentity("test-ledger");
@@ -105,6 +106,7 @@ class RedisAccountStoreTest {
                     () -> accounts.create(new CreateAccount("SYN-ACCOUNT-REDIS", "USD", 10_000))).kind())
                     .isEqualTo(DomainException.Kind.UNAVAILABLE);
         } finally {
+            meters.close();
             connections.destroy();
         }
     }
