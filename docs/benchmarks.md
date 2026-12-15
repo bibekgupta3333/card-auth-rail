@@ -69,3 +69,17 @@ On the same Apple M4 Pro and Docker Desktop configuration, each run used a fresh
 | `a2c4d9f` | 60 s | 300,001 | 1 | 4 | 16 | 0 |
 
 Both runs passed all 80 reservation race checks, with zero HTTP failures and zero unexpected authorization decisions. The 60-second run recorded a native k6 HTTP p99 of 15.46 ms. k6 schedules arrivals at the configured rate and waits for in-flight work to finish. Its iteration-rate summary includes that drain period and reported 4,901.4 completed iterations per second on the 60-second run. The completion count and zero dropped iterations confirm that all scheduled arrivals were served.
+
+## Distributed capacity and audit projection
+
+On the same host, the existing Redis build (`23ff2c4`) completed all 30,000 scheduled authorizations in a 30-second run at 1,000 offered requests per second across 1,000 accounts. It recorded 11 ms client p99, zero drops, and passed all 80 race checks. That run did not verify how quickly PostgreSQL caught up.
+
+A fresh distributed stack then ran a 30-second target test with 5,000 accounts, 1,000 virtual users, and a 15-second warm-up at 500 requests per second. The candidate included batched audit delivery and an experimental Redis revision comparison (`0d0f3b9`).
+
+| Offered req/s | Completed | Dropped | Client p50 ms | Client p95 ms | Client p99 ms |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 5,000 | 117,487 | 32,514 | 167 | 423 | 636 |
+
+Every completed measured request had the expected decision, and the accompanying race test passed all 80 checks. PostgreSQL contained 117,487 distinct measured approval records by the second post-run sample. The authorization throughput and latency thresholds remain open for this profile.
+
+The revision experiment reduced the expected-state argument sent to Redis from a full snapshot to roughly 50 bytes. An isolated serialization probe produced approximately 207 KB after 117 authorizations on one account. The experiment still writes the full updated snapshot and introduces a storage format older apps cannot read, so the audit changes ship without the revision format. Reducing the amount of history rewritten for each authorization is the next distributed performance task.
