@@ -2,6 +2,14 @@
 
 CardGuard is a real-time corporate card authorization simulator with spend controls, atomic holds, idempotent retries, and an auditable transaction lifecycle. The browser workbench uses the same Java 21 and Spring Boot authorization engine as the REST and gRPC APIs.
 
+## Demo
+
+[![Watch the three-minute CardGuard walkthrough on YouTube](docs/media/cardguard-video-preview.jpg)](https://youtu.be/zjwg6Mxf09k)
+
+[Watch the walkthrough on YouTube](https://youtu.be/zjwg6Mxf09k)
+
+![CardGuard workbench showing an approved software purchase, an $85 hold, and the spending rule trace](docs/media/cardguard-workbench.png)
+
 ## Try the local demo
 
 From the repository root, start the default in-memory profile with Docker Compose.
